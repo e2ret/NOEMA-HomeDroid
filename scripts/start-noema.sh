@@ -14,7 +14,7 @@ if [ -f "$0" ]; then
   fi
 fi
 
-if ps -o args | grep -q 'sh /root/noema-bg.sh'; then
+if ps -o args | grep -q '[s]h /root/noema-bg.sh'; then
   echo "noema-bg.sh is already running. Leave it."
   exit 0
 fi
@@ -28,7 +28,13 @@ fi
 
 proot=$(printf '%s\n' "$line" | awk '{print $1}')
 root=$(printf '%s\n' "$line" | sed -n 's/.* -r \([^ ]*\) .*/\1/p')
-libdir=$(dirname "$proot")
+case "$proot" in
+  /*) libdir=$(dirname "$proot") ;;
+  *)
+    libdir=$(printf '%s\n' "$line" | sed -n 's/.* -b \(\/data\/app\/[^ ]*\/lib\/arm64\) .*/\1/p')
+    proot="$libdir/libproot.so"
+    ;;
+esac
 
 if [ ! -x "$proot" ] || [ -z "$root" ] || [ ! -d "$root" ]; then
   echo "could not parse proot from:"
