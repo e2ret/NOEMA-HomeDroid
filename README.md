@@ -24,7 +24,7 @@ ssh -p 8022 USER@PHONE
 
 ```bash
 ssh -p 8022 USER@PHONE 'mkdir -p /data/user/0/dev.homedroid/files/alpine/root/noema-homedroid'
-for f in configure.sh noema-bg.sh patch-dashboard.py start-noema.sh; do
+for f in configure.sh noema-bg.sh patch-dashboard.py start-noema.sh noema-stop.sh; do
   ssh -p 8022 USER@PHONE "cat > /data/user/0/dev.homedroid/files/alpine/root/noema-homedroid/$f" < "scripts/$f"
 done
 ```
@@ -65,7 +65,9 @@ exit
 
 Значения марок: `destination_value = 25`, `destination_cost = 23.5`, `pr_value = 15.8`, `pr_cost = 15.8`. Это дефолт RNS 1.6.2. Узел со значением 8 сосед, у которого порог 23.5, не принимает.
 
-`patch-dashboard.py` правит четыре места в `dashboard/app.py`. BusyBox `hostname` не знает ключ `-I`, а `sh()` панели склеивает stderr в плашку IP, поэтому адрес берётся через UDP `connect` на `10.255.255.255:1` и `getsockname`. Статусы сервисов, i2pd и nomadnet без `systemctl` читаются из `ps`. Кнопки start/stop на странице по-прежнему зовут `systemctl`. Включение на телефоне делает `start-noema.sh`.
+`patch-dashboard.py` правит пять мест в `dashboard/app.py`. BusyBox `hostname` не знает ключ `-I`, а `sh()` панели склеивает stderr в плашку IP, поэтому адрес берётся через UDP `connect` на `10.255.255.255:1` и `getsockname`. Статусы сервисов, i2pd и nomadnet без `systemctl` читаются из `ps`. Память считается как `MemTotal` минус `MemAvailable`. Колонка `used` у `free` прибавляет кэш: на телефоне с 3.5 ГБ это рисовало 96%, когда свободно оставалось около 1.1 ГБ. Кнопки start/stop на странице по-прежнему зовут `systemctl` и здесь ничего не переключают. Включение делает `start-noema.sh`.
+
+`start-noema.sh` не подменяет `/proc/meminfo`. Файл, который HomeDroid подсовывает вместо него, застывший: на проверенном телефоне в нём навсегда было 1536 МБ available. Живая цифра в тот момент была около 1.1 ГБ свободно, занято около 2.5 ГБ из 3.5. Плашка CPU остаётся 0: Android не отдаёт этому приложению `/proc/stat`. Диск 11% это те же 5.0 ГБ из 44.8 ГБ, что HomeDroid показывает на карточке Storage.
 
 ## Запустить
 
@@ -89,7 +91,36 @@ sh /data/user/0/dev.homedroid/files/alpine/root/noema-homedroid/start-noema.sh
 python3 -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8081/api/version", timeout=5).read().decode()); print(urllib.request.urlopen("http://127.0.0.1:8081/api/services", timeout=5).read().decode())'
 ```
 
-В браузере телефона, подставив его LAN-адрес:
+Первый запуск `start-noema.sh` копирует себя в домашний каталог SSH как `noema-start.sh`, а `noema-stop.sh` рядом как `noema-stop.sh`. Дальше хватает коротких команд.
+
+Остановка, с того же приглашения Android:
+
+```sh
+sh noema-stop.sh
+```
+
+Скрипт гасит proot, в чьей команде есть `noema-bg.sh`, и процессы панели, моста, nomadnet, voice, rbrowser, wardrive, radio, i2pd и mosquitto. Proot с `--kill-on-exit` и proot с `filex` не трогает: это SSH и файлы HomeDroid.
+
+## Перезагрузка телефона
+
+После выключения телефона NOEMA не стартует. Карточки NOEMA в списке модулей HomeDroid нет: этот список зашит в APK.
+
+Дождитесь, пока откроется приложение HomeDroid. С компьютера:
+
+```sh
+ssh -p 8022 USER@PHONE
+sh noema-start.sh
+```
+
+Без компьютера откройте на телефоне Chrome и адрес `http://127.0.0.1:8800`. В этой панели есть Terminal. В нём, не набирая `alpine`:
+
+```sh
+sh noema-start.sh
+```
+
+Кнопку панели внутри приложения HomeDroid не нажимайте. Без пакета Android System WebView это окно белое, хотя сервер отвечает. Панель NOEMA тоже открывайте в Chrome: `http://127.0.0.1:8081` или `http://PHONE:8081`. Страница тёмная, около 637 КБ. Белый экран в окне HomeDroid означает, что открылся WebView, а не Chrome.
+
+В браузере, подставив LAN-адрес телефона:
 
 | Что | Куда |
 |---|---|
@@ -100,7 +131,7 @@ python3 -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.
 | консоль i2pd | `http://127.0.0.1:7070` только внутри Alpine |
 | MQTT моста | `127.0.0.1:1883` только внутри Alpine |
 
-Радио после старта пишет `off air: no source set`. Поток появится, когда в `/root/dashboard/noema-radio/settings.json` заполнен `url`. ffmpeg уже стоит пакетом Alpine. Чтобы процесс перечитал файл, нужен новый заход `noema-bg.sh`: убить proot, в чьей команде есть `sh /root/noema-bg.sh`, и снова запустить `start-noema.sh`. Proot с `--kill-on-exit` и proot с `filex` не трогать. Это SSH и файловый сервер HomeDroid.
+Радио после старта пишет `off air: no source set`. Поток появится, когда в `/root/dashboard/noema-radio/settings.json` заполнен `url`. ffmpeg уже стоит пакетом Alpine. Чтобы процесс перечитал файл: `sh noema-stop.sh`, затем `sh noema-start.sh`.
 
 Второй `python3 dashboard/app.py` не запускать. Порт 8081 занят, а скрипт супервизора при своём старте посылает SIGTERM уже сидящей панели. Если панель была открыта в переднем плане в `alpine`, эта сессия получит `Received SIGTERM` и вернётся в приглашение. Живая панель при этом та, что в фоне.
 

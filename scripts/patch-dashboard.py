@@ -88,11 +88,29 @@ nomad_new = '''def nomadnet_status():
         running = "active" if "nomadnet" in _ps else "inactive"
 '''
 
+# `free` column "used" counts cache. On a 3.5 GB phone that painted 96% while
+# about 1.1 GB was still available. HomeDroid's own plaque uses MemAvailable.
+ram_old = '''    mem,_  = sh("LC_ALL=C free -m | awk '/^Mem:/{print $2,$3}'")
+'''
+ram_new = '''    mem = ""
+    try:
+        _mi = {}
+        for _line in open("/proc/meminfo"):
+            _k, _v = _line.split(":", 1)
+            _mi[_k] = int(_v.split()[0])
+        _tot = _mi["MemTotal"] // 1024
+        _avail = _mi.get("MemAvailable", _mi.get("MemFree", 0)) // 1024
+        mem = f"{_tot} {_tot - _avail}"
+    except Exception:
+        mem = ""
+'''
+
 for old, new, name in (
     (svc_old, svc_new, "services"),
     (ip_old, ip_new, "ip"),
     (i2p_old, i2p_new, "i2p"),
     (nomad_old, nomad_new, "nomadnet"),
+    (ram_old, ram_new, "ram"),
 ):
     if old in text:
         text = text.replace(old, new, 1)

@@ -2,6 +2,18 @@
 # Run this from the HomeDroid SSH prompt, outside alpine.
 # It starts one proot without --kill-on-exit and with /dev/shm, then /root/noema-bg.sh.
 
+# Short names in the SSH home, so the next start is `sh noema-start.sh`.
+_home=/data/user/0/dev.homedroid/files/home
+if [ -f "$0" ]; then
+  cp "$0" "$_home/noema-start.sh"
+  chmod 755 "$_home/noema-start.sh"
+  _stop=$(CDPATH= cd -- "$(dirname "$0")" && pwd)/noema-stop.sh
+  if [ -f "$_stop" ]; then
+    cp "$_stop" "$_home/noema-stop.sh"
+    chmod 755 "$_home/noema-stop.sh"
+  fi
+fi
+
 if ps -o args | grep -q 'sh /root/noema-bg.sh'; then
   echo "noema-bg.sh is already running. Leave it."
   exit 0
@@ -46,6 +58,7 @@ export PROOT_LOADER_32="$libdir/libproot-loader32.so"
 export PROOT_TMP_DIR=/data/user/0/dev.homedroid/cache
 
 log="$root/root/noema-bg.outer.log"
+# Do not bind .homedroid/proc/meminfo. That file is a frozen snapshot.
 setsid "$proot" -0 --link2symlink \
   -r "$root" -w /root \
   -b /dev \
@@ -56,7 +69,6 @@ setsid "$proot" -0 --link2symlink \
   -b "$root/.homedroid/proc/uptime:/proc/uptime" \
   -b "$root/.homedroid/proc/version:/proc/version" \
   -b "$root/.homedroid/proc/vmstat:/proc/vmstat" \
-  -b "$root/.homedroid/proc/meminfo:/proc/meminfo" \
   -b /data/user/0/dev.homedroid/files/home:/mnt/homedroid \
   -b /system -b /apex -b /vendor -b /product \
   -b "$libdir" \
