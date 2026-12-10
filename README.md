@@ -16,7 +16,7 @@ ssh -p 8022 USER@PHONE
 
 Приглашение после входа принадлежит Android, пользователь приложения HomeDroid. Команда `alpine` открывает proot. У этого proot в аргументах стоит `--kill-on-exit`: когда команда `alpine -c '...'` заканчивается, она убивает процессы, которые сама запустила. Ставить файлы так можно. Оставлять панель так нельзя.
 
-Долгий процесс запускает `scripts/start-noema.sh` с приглашения SSH, снаружи `alpine`. Скрипт берёт путь к `libproot.so` из `ps` (после обновления HomeDroid хеш в `/data/app/dev.homedroid-...` меняется), убирает `--kill-on-exit` и вешает отдельный каталог на `/dev/shm`.
+Долгий процесс запускает `scripts/start-noema.sh` с приглашения SSH, снаружи `alpine`. Скрипт берёт `libproot.so` из карт памяти процесса HomeDroid (`/data/app/dev.homedroid-.../lib/arm64`; после обновления приложения хеш в этом пути меняется). Уже открытая сессия `alpine` для этого не нужна. Свой proot скрипт поднимает без `--kill-on-exit` и вешает отдельный каталог на `/dev/shm`.
 
 ## Закинуть скрипты
 
@@ -71,7 +71,7 @@ exit
 
 ## Запустить
 
-Сессия `alpine` закрыта. Приглашение снова Android. Скрипт ищет в `ps` уже запущенный proot HomeDroid, тот, что с `--kill-on-exit`. Если его нет, откройте `alpine` во втором окне SSH и оставьте его висеть, затем снова:
+Сессия `alpine` закрыта. Приглашение снова Android (`$`). Скрипт не смотрит, запущен ли proot HomeDroid.
 
 ```sh
 sh /data/user/0/dev.homedroid/files/alpine/root/noema-homedroid/start-noema.sh

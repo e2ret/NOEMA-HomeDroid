@@ -1,44 +1,72 @@
 #!/system/bin/sh
-# Run this from the HomeDroid SSH prompt, outside alpine.
+# Run this from the HomeDroid Phone shell ($), outside alpine.
 # It starts one proot without --kill-on-exit and with /dev/shm, then /root/noema-bg.sh.
+# libproot.so is taken from the HomeDroid process maps. A live alpine session is not required.
 
 # Short names in the SSH home, so the next start is `sh noema-start.sh`.
 _home=/data/user/0/dev.homedroid/files/home
 if [ -f "$0" ]; then
-  cp "$0" "$_home/noema-start.sh"
-  chmod 755 "$_home/noema-start.sh"
+  _src=$(CDPATH= cd -- "$(dirname "$0")" && pwd)/$(basename "$0")
+  case "$_src" in
+    "$_home/noema-start.sh"|"/data/data/dev.homedroid/files/home/noema-start.sh") ;;
+    *)
+      cp "$0" "$_home/noema-start.sh"
+      chmod 755 "$_home/noema-start.sh"
+      ;;
+  esac
   _stop=$(CDPATH= cd -- "$(dirname "$0")" && pwd)/noema-stop.sh
-  if [ -f "$_stop" ]; then
-    cp "$_stop" "$_home/noema-stop.sh"
-    chmod 755 "$_home/noema-stop.sh"
-  fi
+  case "$_stop" in
+    "$_home/noema-stop.sh"|"/data/data/dev.homedroid/files/home/noema-stop.sh") ;;
+    *)
+      if [ -f "$_stop" ]; then
+        cp "$_stop" "$_home/noema-stop.sh"
+        chmod 755 "$_home/noema-stop.sh"
+      fi
+      ;;
+  esac
 fi
 
-if ps -o args | grep -q '[s]h /root/noema-bg.sh'; then
+# /proc cmdline is the full argv. `ps -o args` on a narrow terminal cuts the line,
+# and the grep then matches itself or misses /root/noema-bg.sh at the end.
+_has_bg=0
+for c in /proc/[0-9]*/cmdline; do
+  if tr '\0' ' ' <"$c" 2>/dev/null | grep -q '/root/noema-bg.sh'; then
+    _has_bg=1
+    break
+  fi
+done
+if [ "$_has_bg" -eq 1 ]; then
   echo "noema-bg.sh is already running. Leave it."
   exit 0
 fi
 
-line=$(ps -o args | grep 'libproot.so' | grep -- '--kill-on-exit' | grep '/files/alpine' | head -n 1)
-if [ -z "$line" ]; then
-  echo "HomeDroid proot is not in ps. From this SSH prompt run: alpine"
-  echo "Wait until the Alpine prompt appears, leave that session open, and run this script from a second SSH."
-  exit 1
+root=/data/user/0/dev.homedroid/files/alpine
+if [ ! -d "$root" ]; then
+  root=/data/data/dev.homedroid/files/alpine
 fi
 
-proot=$(printf '%s\n' "$line" | awk '{print $1}')
-root=$(printf '%s\n' "$line" | sed -n 's/.* -r \([^ ]*\) .*/\1/p')
-case "$proot" in
-  /*) libdir=$(dirname "$proot") ;;
-  *)
-    libdir=$(printf '%s\n' "$line" | sed -n 's/.* -b \(\/data\/app\/[^ ]*\/lib\/arm64\) .*/\1/p')
-    proot="$libdir/libproot.so"
-    ;;
-esac
+libdir=$(grep -h '/data/app/dev.homedroid-' /proc/[0-9]*/maps 2>/dev/null | sed -n 's/.*\(\/data\/app\/dev\.homedroid-[^ ]*\/lib\/arm64\)\/.*/\1/p' | head -n 1)
+proot=$libdir/libproot.so
 
-if [ ! -x "$proot" ] || [ -z "$root" ] || [ ! -d "$root" ]; then
-  echo "could not parse proot from:"
-  echo "$line"
+if [ ! -x "$proot" ]; then
+  for c in /proc/[0-9]*/cmdline; do
+    line=$(tr '\0' ' ' <"$c" 2>/dev/null)
+    case "$line" in
+      *libproot.so*'/files/alpine'*)
+        libdir=$(printf '%s\n' "$line" | sed -n 's/.*\(\/data\/app\/dev\.homedroid-[^ ]*\/lib\/arm64\).*/\1/p')
+        proot=$libdir/libproot.so
+        got=$(printf '%s\n' "$line" | sed -n 's/.* -r \([^ ]*\) .*/\1/p')
+        if [ -n "$got" ]; then
+          root=$got
+        fi
+        break
+        ;;
+    esac
+  done
+fi
+
+if [ ! -x "$proot" ] || [ ! -d "$root" ]; then
+  echo "libproot.so not found. Open the HomeDroid app, then run this again from the Phone shell."
   exit 1
 fi
 if [ ! -f "$libdir/libproot-loader.so" ]; then
